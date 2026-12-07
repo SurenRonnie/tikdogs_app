@@ -12,7 +12,8 @@ Everything in the code is ready. The steps below are account setup and secrets, 
 | Android owner | **Firebase project** (console.firebase.google.com) | FCM V1 push for Android |
 | iOS owner | **Apple Developer Program** membership (paid) + **App Store Connect** access | App Store, APNs push key |
 | Backend owner | Linux server with Docker, the domain **api.tikdogs.com** | HTTPS API (the stores require it) |
-| Backend owner | **Twilio** account with a **Verify** service | SMS login codes (OTP) |
+| Backend owner | An email account for sending mail, e.g. a Gmail with an **App Password** (free) | Password-reset codes |
+| (optional, later) | **Twilio** Verify | Phone + SMS login. Off by default (`OTP_PROVIDER=off`) |
 | Client | Logo, colours, fonts, store screenshots, legal-reviewed Terms & Privacy | Store listing (current icons are placeholders) |
 
 ---
@@ -28,13 +29,20 @@ Everything in the code is ready. The steps below are account setup and secrets, 
    curl https://api.tikdogs.com/health            # → {"ok":true}
    ```
    Caddy issues the HTTPS certificate automatically.
-3. The server **refuses to start** with unsafe production settings (dev login on, console OTP, non-HTTPS URL, short JWT secret). It names the problem in the log: `docker compose ... logs api`.
+3. The server **refuses to start** with unsafe production settings (dev login on, console OTP, Twilio switched on without keys, non-HTTPS URL, short JWT secret). It names the problem in the log: `docker compose ... logs api`.
 4. MongoDB: MongoDB Atlas is recommended (backups, Vector Search for AI search). Put its URI in `MONGO_URI` and delete the `mongo` service from the compose file.
 
-### SMS login (Twilio Verify)
-1. Twilio Console → Verify → Services → **Create** (name: TikDogs, code length 6).
-2. Put `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN` and `TWILIO_VERIFY_SERVICE_SID` (starts with `VA…`) in `deploy/.env.prod`. Keep `OTP_PROVIDER=twilio`.
-3. **Reviewer login**: set `REVIEW_PHONE` (e.g. `+15555550123`) and a 6-digit `REVIEW_OTP`. That number always accepts that code and gets no SMS. Give the same pair to Apple and Google (sections 5 and 6).
+### Login: email + password
+Users sign up with name, email and password. Passwords are stored as scrypt hashes, and login is rate-limited.
+
+**Password-reset email** (free with Gmail):
+1. Use a Google account for TikDogs, e.g. `tikdogs.app@gmail.com`. Turn on 2-Step Verification, then open **myaccount.google.com/apppasswords** and create an App Password for "TikDogs".
+2. In `deploy/.env.prod`: `SMTP_HOST=smtp.gmail.com`, `SMTP_PORT=465`, `SMTP_USER=<that gmail>`, `SMTP_PASS=<16-char app password>`, `MAIL_FROM="TikDogs <that gmail>"`. Gmail only sends from its own address. To send from `@tikdogs.com`, use Brevo, Resend or Zoho SMTP instead.
+3. Without SMTP settings, production hides "Forgot password". Everything else still works.
+
+**Reviewer account**: once the server is live, open the app → **Sign up** and create `review@tikdogs.com` with a strong password. Upload one dog video so the account isn't empty. Give that email and password to Apple and Google (sections 5 and 6).
+
+**Phone + SMS login (optional, paid)**: set `OTP_PROVIDER=twilio` and the `TWILIO_*` keys (Twilio Console → Verify → Services → Create). The app then shows "Use phone number". `REVIEW_PHONE`/`REVIEW_OTP` give reviewers a fixed number and code that sends no SMS.
 
 ---
 
@@ -123,8 +131,8 @@ npx eas-cli@latest submit -p ios --profile production       # → TestFlight / A
 | App name, short and full description, icon 512×512, feature graphic 1024×500, phone screenshots | Store listing (needs the client brand kit) |
 | Privacy policy URL | `https://api.tikdogs.com/legal/privacy` |
 | Account deletion URL (Data safety → Data deletion) | `https://api.tikdogs.com/legal/delete-account` (in-app: Profile → ⚙ → Delete account) |
-| **App access**: login instructions for reviewers | "Enter phone `REVIEW_PHONE`, tap Send code, enter `REVIEW_OTP`" |
-| **Data safety** | Collected: phone number, name, photos/videos (user content), app interactions, device IDs (push token). Shared with service providers: AI processing (NVIDIA), SMS (Twilio), push (Expo/Google). Encrypted in transit: yes. Users can request deletion: yes. |
+| **App access**: login instructions for reviewers | "Log in tab → email `review@tikdogs.com`, password `<the reviewer password>`" |
+| **Data safety** | Collected: email address, name, (phone number only if SMS login is enabled), photos/videos (user content), app interactions, device IDs (push token). Shared with service providers: AI processing (NVIDIA), email delivery (SMTP provider), push (Expo/Google), SMS (Twilio, only if enabled). Encrypted in transit: yes. Users can request deletion: yes. |
 | Content rating questionnaire | User-generated content: **yes**; users can interact: **yes** |
 | Target audience | 13+ |
 | **User-generated content** policy | In-app reporting (⋯ on a video → Report), blocking (⋯ → Block), AI moderation of uploads and comments, Terms with zero tolerance |
@@ -137,9 +145,9 @@ npx eas-cli@latest submit -p ios --profile production       # → TestFlight / A
 |---|---|
 | Privacy Policy URL | `https://api.tikdogs.com/legal/privacy` |
 | **License Agreement (EULA)** | Use a custom EULA: `https://api.tikdogs.com/legal/terms` (guideline 1.2 requires terms with zero tolerance for objectionable content; users accept them on the login screen) |
-| **App Review Information → Sign-in required** | Username: `REVIEW_PHONE`, Password: `REVIEW_OTP`. Notes: "Login is phone number + SMS code. This reviewer number always accepts the code above." |
+| **App Review Information → Sign-in required** | Username: `review@tikdogs.com`, Password: the reviewer password. Notes: "Log in tab → email + password." |
 | Review notes, UGC | "Users can report videos and block users from the ⋯ menu on any video. Uploads and comments are moderated by AI; reports are reviewed within 24 hours. Account deletion: Profile → ⚙ → Delete account." |
-| **App Privacy** (nutrition labels) | Contact info: phone number. User content: photos/videos. Identifiers: user ID, device ID (push). Usage data: product interaction. Linked to the user, not used for tracking. |
+| **App Privacy** (nutrition labels) | Contact info: email address (and phone number only if SMS login is enabled). User content: photos/videos. Identifiers: user ID, device ID (push). Usage data: product interaction. Linked to the user, not used for tracking. |
 | Age rating | Answer "User-generated content: yes" (results in 12+ or higher) |
 | Encryption | Already declared in the app (`ITSAppUsesNonExemptEncryption = false`, standard HTTPS only) |
 | Screenshots | 6.9" iPhone (required). iPad is not needed: the app is iPhone-only (`supportsTablet: false`). |
@@ -149,8 +157,8 @@ npx eas-cli@latest submit -p ios --profile production       # → TestFlight / A
 
 ## 7. Before you press "Submit for review"
 
-- [ ] Server live on `https://api.tikdogs.com`, `/health` OK, `ALLOW_DEV_LOGIN=false`, `OTP_PROVIDER=twilio`
-- [ ] Reviewer phone + code set on the server **and** entered in both consoles
+- [ ] Server live on `https://api.tikdogs.com`, `/health` OK, `ALLOW_DEV_LOGIN=false`, SMTP set (password reset works)
+- [ ] Reviewer account (email + password) created in the live app **and** entered in both consoles
 - [ ] EAS project id in `app.json`; `GOOGLE_SERVICES_JSON` file variable uploaded; FCM V1 key uploaded; APNs key created
 - [ ] Push tested on a real Android phone and iPhone with a preview build
 - [ ] **Brand assets replaced** (the current icons are Expo template placeholders):

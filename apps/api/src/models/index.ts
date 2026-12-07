@@ -5,6 +5,9 @@ const { ObjectId } = Schema.Types;
 // ---------- User ----------
 const UserSchema = new Schema(
   {
+    // Login: email + password (primary). Phone (SMS OTP) is optional, used when Twilio is configured.
+    email: { type: String, unique: true, sparse: true, lowercase: true, trim: true },
+    passwordHash: { type: String, select: false }, // scrypt, see services/password.ts
     phone: { type: String, unique: true, sparse: true },
     firebaseUid: { type: String, unique: true, sparse: true },
     handle: { type: String, unique: true, required: true, lowercase: true, trim: true },

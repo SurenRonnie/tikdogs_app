@@ -6,6 +6,9 @@ import path from "node:path";
 import { allow } from "../services/limits";
 import { checkOtp, normalizePhone, OtpError, startOtp } from "../services/otp";
 import { isExpoPushToken, removeToken } from "../services/push";
+import { hashPassword, verifyPassword } from "../services/password";
+import { mailEnabled, sendResetCode } from "../services/mail";
+import { redis } from "../lib/db";
 import { User, Video, Like, Comment, Follow, Dog } from "../models";
 import { storageDirs, mediaUrl } from "../storage";
 import { config } from "../config";
@@ -13,25 +16,94 @@ import { requireAuth, signToken, type AuthedRequest } from "../middleware/auth";
 
 export const authRouter = Router();
 
-/** Find the account for a phone number, or create it on first login. */
-async function loginByPhone(phone: string, displayName?: string) {
-  let user = await User.findOne({ phone });
-  if (!user) {
-    const base = (displayName ?? "doglover").toLowerCase().replace(/[^a-z0-9_]/g, "").slice(0, 16) || "doglover";
-    user = await User.create({
-      phone,
-      displayName: displayName ?? "Dog Lover",
-      handle: `${base}${crypto.randomInt(1000, 10000)}`,
-    });
-  }
+const newHandle = (name?: string) =>
+  `${(name ?? "doglover").toLowerCase().replace(/[^a-z0-9_]/g, "").slice(0, 16) || "doglover"}${crypto.randomInt(1000, 10000)}`;
+
+function session(user: { _id: unknown; role?: string | null; handle: string; displayName: string; banned?: boolean | null }) {
   if (user.banned) return null;
   return {
-    token: signToken(String(user._id), user.role),
+    token: signToken(String(user._id), user.role ?? "user"),
     user: { _id: user._id, handle: user.handle, displayName: user.displayName },
   };
 }
 
+/** Find the account for a phone number, or create it on first login. */
+async function loginByPhone(phone: string, displayName?: string) {
+  let user = await User.findOne({ phone });
+  if (!user) user = await User.create({ phone, displayName: displayName ?? "Dog Lover", handle: newHandle(displayName) });
+  return session(user);
+}
+
 const ip = (req: Request) => req.ip ?? "unknown";
+
+// ======================= Email + password (primary login) =======================
+const Email = z.string().trim().toLowerCase().email().max(254);
+const Password = z.string().min(8, "Password must be at least 8 characters").max(128);
+
+authRouter.post("/signup", async (req, res) => {
+  const body = z.object({ email: Email, password: Password, displayName: z.string().trim().min(1).max(40) }).parse(req.body);
+  if (!(await allow(`signup-ip:${ip(req)}`, 10, 3600))) return res.status(429).json({ error: "too_many_attempts" });
+  if (await User.exists({ email: body.email })) return res.status(409).json({ error: "email_taken" });
+  try {
+    const user = await User.create({
+      email: body.email,
+      passwordHash: await hashPassword(body.password),
+      displayName: body.displayName,
+      handle: newHandle(body.displayName),
+    });
+    res.status(201).json(session(user));
+  } catch (e: any) {
+    if (e?.code === 11000) return res.status(409).json({ error: "email_taken" });
+    throw e;
+  }
+});
+
+authRouter.post("/login", async (req, res) => {
+  const body = z.object({ email: Email, password: z.string().min(1).max(128) }).parse(req.body);
+  if (!(await allow(`login:${body.email}`, 10, 900)) || !(await allow(`login-ip:${ip(req)}`, 60, 900)))
+    return res.status(429).json({ error: "too_many_attempts" });
+  const user = await User.findOne({ email: body.email }).select("+passwordHash");
+  // Same message for unknown email and wrong password (don't reveal which accounts exist)
+  if (!(await verifyPassword(body.password, user?.passwordHash))) return res.status(401).json({ error: "wrong_credentials" });
+  const s = session(user!);
+  if (!s) return res.status(403).json({ error: "account_suspended" });
+  res.json(s);
+});
+
+const resetKey = (email: string) => `pwreset:${email}`;
+const resetAvailable = () => mailEnabled() || config.NODE_ENV !== "production";
+
+/** Forgot password, step 1: email a 6-digit code. Always answers "sent" so it can't be used to find accounts. */
+authRouter.post("/password/forgot", async (req, res) => {
+  if (!resetAvailable()) return res.status(503).json({ error: "reset_unavailable" });
+  const { email } = z.object({ email: Email }).parse(req.body);
+  if (!(await allow(`pwforgot:${email}`, 3, 3600)) || !(await allow(`pwforgot-ip:${ip(req)}`, 20, 3600)))
+    return res.status(429).json({ error: "too_many_attempts" });
+  if (await User.exists({ email })) {
+    const code = String(crypto.randomInt(100000, 1000000));
+    await redis.set(resetKey(email), code, "EX", 900);
+    await sendResetCode(email, code);
+  }
+  res.json({ sent: true });
+});
+
+/** Forgot password, step 2: code + new password → logged in */
+authRouter.post("/password/reset", async (req, res) => {
+  const body = z.object({ email: Email, code: z.string().trim().regex(/^\d{6}$/), password: Password }).parse(req.body);
+  if (!(await allow(`pwreset:${body.email}`, 8, 900))) return res.status(429).json({ error: "too_many_attempts" });
+  const expected = await redis.get(resetKey(body.email));
+  if (!expected || !crypto.timingSafeEqual(Buffer.from(expected), Buffer.from(body.code))) return res.status(401).json({ error: "wrong_code" });
+  const user = await User.findOneAndUpdate({ email: body.email }, { passwordHash: await hashPassword(body.password) }, { new: true });
+  await redis.del(resetKey(body.email));
+  if (!user) return res.status(401).json({ error: "wrong_code" });
+  const s = session(user);
+  if (!s) return res.status(403).json({ error: "account_suspended" });
+  res.json(s);
+});
+
+// ======================= Optional phone OTP (needs Twilio) =======================
+const otpOff = (_req: Request, res: any, next: () => void) => (config.OTP_PROVIDER === "off" ? res.status(404).json({ error: "otp_disabled" }) : next());
+authRouter.use("/otp", otpOff);
 
 /** Step 1: send an SMS code. Rate-limited per phone and per IP (SMS costs money and attracts abuse). */
 authRouter.post("/otp/start", async (req, res) => {
@@ -57,9 +129,9 @@ authRouter.post("/otp/verify", async (req, res) => {
   if (!phone) return res.status(400).json({ error: "invalid_phone" });
   if (!(await allow(`otp:verify:${phone}`, 8, 600))) return res.status(429).json({ error: "too_many_attempts" });
   if (!(await checkOtp(phone, body.code))) return res.status(401).json({ error: "wrong_code" });
-  const session = await loginByPhone(phone, body.displayName);
-  if (!session) return res.status(403).json({ error: "account_suspended" });
-  res.json(session);
+  const s = await loginByPhone(phone, body.displayName);
+  if (!s) return res.status(403).json({ error: "account_suspended" });
+  res.json(s);
 });
 
 /**
@@ -71,20 +143,20 @@ authRouter.post("/dev-login", async (req, res) => {
   const body = z
     .object({ phone: z.string().min(6), displayName: z.string().min(1).optional() })
     .parse(req.body);
-  const session = await loginByPhone(body.phone, body.displayName);
-  if (!session) return res.status(403).json({ error: "account_suspended" });
-  res.json(session);
+  const s = await loginByPhone(body.phone, body.displayName);
+  if (!s) return res.status(403).json({ error: "account_suspended" });
+  res.json(s);
 });
 
 /** Lets the app show the dev shortcut only when the server allows it */
 authRouter.get("/options", (_req, res) => {
-  res.json({ devLogin: config.ALLOW_DEV_LOGIN, otp: true });
+  res.json({ devLogin: config.ALLOW_DEV_LOGIN, otp: config.OTP_PROVIDER !== "off", passwordReset: resetAvailable() });
 });
 
 authRouter.get("/me", requireAuth, async (req: AuthedRequest, res) => {
   const user = await User.findById(req.userId);
   if (!user) return res.status(404).json({ error: "not_found" });
-  const { phone: _p, riskScore: _r, blocked: _b, pushTokens: _t, ...safe } = user.toObject();
+  const { phone: _p, riskScore: _r, blocked: _b, pushTokens: _t, passwordHash: _h, ...safe } = user.toObject();
   res.json({ ...safe, avatarUrl: mediaUrl(user.avatarUrl) });
 });
 

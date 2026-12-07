@@ -23,14 +23,14 @@ legalRouter.get("/privacy", (_req, res) => {
 <p class="draft">Draft for review by TikDogs' legal team before public release.</p>
 <h2>What we collect</h2>
 <ul>
-<li><b>Account</b>: phone number, display name, username, profile photo.</li>
+<li><b>Account</b>: email address, password (stored only as a one-way hash), display name, username, profile photo, and your phone number if you choose to log in with it.</li>
 <li><b>Content you post</b>: videos, captions, comments, dog profiles.</li>
 <li><b>Activity</b>: likes, follows, shares, views and watch time, used to rank the feed and calculate Paw Points.</li>
 <li><b>Device &amp; safety signals</b>: used to detect fake engagement and protect rewards.</li>
 <li><b>Push notification token</b>: if you allow notifications, a device token so we can tell you about likes, comments, followers, your uploads and rewards. You can turn notifications off in your phone's settings.</li>
 </ul>
 <h2>Login</h2>
-<p>We verify your phone number with a one-time SMS code. The number is sent to our SMS verification provider (Twilio) only to deliver and check that code.</p>
+<p>You log in with your email and password. If you reset your password, we email you a one-time code. If you choose phone login, your number is sent to our SMS verification provider (Twilio) only to deliver and check a one-time code.</p>
 <h2>How AI is used</h2>
 <p>Uploaded videos and photos are analysed by AI models (provided by NVIDIA) to check that they show dogs, detect unsafe content, suggest captions and hashtags, identify breeds and power search. Messages to PawPal are processed by an AI model to generate replies. We do not use your content to train third-party models.</p>
 <h2>Rewards</h2>
@@ -91,11 +91,11 @@ legalRouter.get("/delete-account", (_req, res) => {
 <ol><li>Open TikDogs and go to the <b>Me</b> tab.</li><li>Tap the <b>⚙ Settings</b> button.</li><li>Tap <b>Delete account</b> and confirm.</li></ol>
 <p>Your account is deleted immediately.</p>
 <h2>What is deleted</h2>
-<p>Profile, phone number, dog profiles, videos, likes, comments and follows.</p>
+<p>Profile, email, password, phone number, dog profiles, videos, likes, comments and follows.</p>
 <h2>What is kept</h2>
 <p>De-identified reward ledger entries, for up to the period required by law, for financial and anti-fraud records.</p>
 <h2>Can't access the app?</h2>
-<p>Contact the TikDogs team via tikdogs.com from the phone number on your account and we will delete it within 30 days.</p>`
+<p>Contact the TikDogs team via tikdogs.com from the email address on your account and we will delete it within 30 days.</p>`
     )
   );
 });

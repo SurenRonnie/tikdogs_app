@@ -18,9 +18,16 @@ const Env = z.object({
   POINTS_DAILY_EARN_CAP: z.coerce.number().default(500),
   WEBSITE_REDEEM_SECRET: z.string().min(8),
 
-  // ---- Phone OTP login ----
-  /** twilio = Twilio Verify sends real SMS. console = code is printed in the API log (development only). */
-  OTP_PROVIDER: z.enum(["twilio", "console"]).default("console"),
+  // ---- Email for password reset (any SMTP, e.g. Gmail App Password). Optional: without it "Forgot password" is hidden. ----
+  SMTP_HOST: optional,
+  SMTP_PORT: z.coerce.number().default(465),
+  SMTP_USER: optional,
+  SMTP_PASS: optional,
+  MAIL_FROM: optional,
+
+  // ---- Optional phone OTP login (paid SMS) ----
+  /** off = phone login hidden (email + password only). twilio = real SMS via Twilio Verify. console = code in the API log (dev). */
+  OTP_PROVIDER: z.enum(["off", "twilio", "console"]).default("off"),
   TWILIO_ACCOUNT_SID: optional,
   TWILIO_AUTH_TOKEN: optional,
   TWILIO_VERIFY_SERVICE_SID: optional,
@@ -46,12 +53,12 @@ export const config = Env.parse(process.env);
 if (config.NODE_ENV === "production") {
   const problems: string[] = [];
   if (config.ALLOW_DEV_LOGIN) problems.push("ALLOW_DEV_LOGIN must be false (anyone could log in as any phone number)");
-  if (config.OTP_PROVIDER === "console") problems.push("OTP_PROVIDER must be 'twilio' (console only logs the code)");
+  if (config.OTP_PROVIDER === "console") problems.push("OTP_PROVIDER must be 'off' or 'twilio' (console only logs the code)");
   if (config.OTP_PROVIDER === "twilio" && !(config.TWILIO_ACCOUNT_SID && config.TWILIO_AUTH_TOKEN && config.TWILIO_VERIFY_SERVICE_SID))
     problems.push("TWILIO_ACCOUNT_SID, TWILIO_AUTH_TOKEN and TWILIO_VERIFY_SERVICE_SID are required");
   if (!config.PUBLIC_BASE_URL.startsWith("https://")) problems.push("PUBLIC_BASE_URL must be https://");
   if (config.JWT_SECRET.length < 32) problems.push("JWT_SECRET must be at least 32 characters");
-  if (config.REVIEW_PHONE && !(config.REVIEW_OTP && /^\d{6}$/.test(config.REVIEW_OTP)))
+  if (config.OTP_PROVIDER !== "off" && config.REVIEW_PHONE && !(config.REVIEW_OTP && /^\d{6}$/.test(config.REVIEW_OTP)))
     problems.push("REVIEW_OTP must be a 6-digit code when REVIEW_PHONE is set");
   if (problems.length) throw new Error(`Unsafe production config:\n - ${problems.join("\n - ")}`);
 }

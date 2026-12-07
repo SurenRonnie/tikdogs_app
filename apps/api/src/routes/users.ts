@@ -8,7 +8,7 @@ import { actorName, notifyThrottled } from "../services/push";
 export const usersRouter = Router();
 
 usersRouter.get("/:handle", optionalAuth, async (req: AuthedRequest, res) => {
-  const user = await User.findOne({ handle: String(req.params.handle).toLowerCase() }, { phone: 0, riskScore: 0, blocked: 0, pushTokens: 0 }).lean();
+  const user = await User.findOne({ handle: String(req.params.handle).toLowerCase() }, { phone: 0, email: 0, riskScore: 0, blocked: 0, pushTokens: 0 }).lean();
   if (!user) return res.status(404).json({ error: "not_found" });
   const [dogs, videos, following] = await Promise.all([
     Dog.find({ owner: user._id }).lean(),

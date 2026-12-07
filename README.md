@@ -37,7 +37,8 @@ cp .env.example .env      # EXPO_PUBLIC_API_URL=http://<your-PC-LAN-IP>:4000
 npx expo start
 ```
 Scan the QR code with **Expo Go** on an Android phone on the same Wi-Fi.
-Login: the SMS code is printed in the API log (`OTP_PROVIDER=console`), or use "Quick demo login" with a seeded number.
+Login: **Sign up** with any email + password (password-reset codes are printed in the API log when SMTP isn't set),
+or tap "Quick demo login" (seeded viewer account, dev server only).
 Push notifications need a development build (not Expo Go): `npx eas-cli@latest build --profile development -p android`.
 When native-only libraries arrive (vision-camera, AR filters) switch to a dev build:
 `npx eas-cli@latest build --profile development --platform android`.
@@ -51,8 +52,9 @@ cd apps/api
 npx tsx scripts/seed-demo.ts <clipsDir> <list.json>   # add --reset to rebuild
 ```
 18 free-license dog clips (Mixkit) become vertical 9:16 videos through the real pipeline, with 7 creator
-accounts, likes, comments, follows and points. Log in with phone **9000000000** (viewer) or
-**9000000001–9000000007** (creators, e.g. @corgi_kingdom).
+accounts, likes, comments, follows and points. In the app, "Quick demo login" opens the viewer account
+(**9000000000**). Creator accounts **9000000001–9000000007** (e.g. @corgi_kingdom) work through
+`POST /auth/dev-login {"phone":"9000000001"}` (dev server only).
 
 ## AI (NVIDIA NIM)
 
@@ -73,7 +75,8 @@ Everything for Play Store / App Store (EAS setup, Firebase push, APNs, server, c
 | Item | Status |
 |---|---|
 | Package / bundle id `com.tikdogs.app`, versions auto-increment on EAS | ✅ |
-| Phone + SMS code login (Twilio Verify), reviewer demo number, dev login blocked in production | ✅ code · ❌ Twilio account |
+| Email + password login, forgot-password email (SMTP, free with Gmail), dev login blocked in production | ✅ |
+| Optional phone + SMS login (Twilio Verify), off by default | ✅ code · ⏸ when the client buys Twilio |
 | Push notifications (Expo → FCM V1 / APNs): likes, comments, followers, upload status, rewards | ✅ code · ❌ Firebase + EAS credentials |
 | Report video, block user, AI moderation, Terms with zero tolerance (Apple 1.2 / Play UGC) | ✅ |
 | In-app account deletion + web deletion page `/legal/delete-account` | ✅ |
@@ -102,7 +105,7 @@ Local Android build without EAS: `cd apps/mobile && npx expo prebuild -p android
 ## Status
 
 Done: backend core, video pipeline, feed, likes/comments/follows/shares, points ledger, redemption API,
-AI (NVIDIA: dog check, moderation, breeds, captions, PawPal, semantic search), OTP login, push notifications,
+AI (NVIDIA: dog check, moderation, breeds, captions, PawPal, semantic search), email/password login (+ optional SMS OTP), push notifications,
 animated mobile app (feed, create/upload, rewards, profile, discover, breed scanner, PawPal), store compliance.
 
 Next: client brand kit, admin/moderation panel (Next.js), dog profiles, account linking with tikdogs.com,
