@@ -1,0 +1,25 @@
+# dependencies & builds
+node_modules/
+dist/
+*.log
+
+# local data (databases, uploaded media, caches, scratch work)
+.data/
+.cache/
+storage/
+scratch/
+
+# secrets: never commit
+.env
+.env.*
+!.env.example
+!.env.prod.example
+google-services.json
+GoogleService-Info.plist
+*service-account*.json
+*.p8
+*.p12
+*.jks
+*.keystore
+*.mobileprovision
+*.pem

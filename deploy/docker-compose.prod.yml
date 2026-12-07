@@ -1,0 +1,61 @@
+# Production stack on one Linux server (Ubuntu + Docker):
+#   docker compose -f deploy/docker-compose.prod.yml --env-file deploy/.env.prod up -d --build
+# Caddy gets a free HTTPS certificate for API_DOMAIN automatically (DNS A record must point to this server,
+# ports 80/443 open). MongoDB: use MongoDB Atlas (MONGO_URI) for Vector Search + backups, or the local
+# atlas container below for a single-server setup.
+services:
+  api:
+    build: ../apps/api
+    restart: unless-stopped
+    env_file: .env.prod
+    environment:
+      NODE_ENV: production
+      STORAGE_DIR: /data/storage
+    volumes:
+      - storage:/data/storage
+    depends_on: [redis]
+
+  worker:
+    build: ../apps/api
+    restart: unless-stopped
+    command: ["node", "dist/queues/worker.js"]
+    env_file: .env.prod
+    environment:
+      NODE_ENV: production
+      STORAGE_DIR: /data/storage
+    volumes:
+      - storage:/data/storage
+    depends_on: [redis]
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    command: ["redis-server", "--appendonly", "yes"]
+    volumes:
+      - redis:/data
+
+  # Optional local MongoDB with Vector Search. Remove if MONGO_URI points to MongoDB Atlas.
+  mongo:
+    image: mongodb/mongodb-atlas-local:8.0
+    restart: unless-stopped
+    volumes:
+      - mongo:/data/db
+
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    ports: ["80:80", "443:443"]
+    environment:
+      API_DOMAIN: ${API_DOMAIN:-api.tikdogs.com}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on: [api]
+
+volumes:
+  storage:
+  redis:
+  mongo:
+  caddy_data:
+  caddy_config:

@@ -1,0 +1,18 @@
+# Local dev services. Start with: docker compose up -d
+# Tip: if C: is low on space, use a free MongoDB Atlas M0 cluster instead of the
+# mongo service below (set MONGO_URI in apps/api/.env) and run only redis here.
+services:
+  mongo:
+    # Atlas Local = MongoDB + Atlas Search/Vector Search, same as the cloud
+    image: mongodb/mongodb-atlas-local:8.0
+    ports: ["27017:27017"]
+    volumes:
+      - ./.data/mongo:/data/db
+    restart: unless-stopped
+  redis:
+    image: redis:7-alpine
+    ports: ["6379:6379"]
+    command: ["redis-server", "--appendonly", "yes"]
+    volumes:
+      - ./.data/redis:/data
+    restart: unless-stopped

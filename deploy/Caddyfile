@@ -1,0 +1,9 @@
+# HTTPS reverse proxy for the API (automatic Let's Encrypt certificate)
+{$API_DOMAIN} {
+	encode zstd gzip
+	# Video uploads up to 200 MB
+	request_body {
+		max_size 210MB
+	}
+	reverse_proxy api:4000
+}
