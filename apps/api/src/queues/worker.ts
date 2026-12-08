@@ -1,5 +1,5 @@
 import { Worker } from "bullmq";
-import { connectMongo, createRedis } from "../lib/db";
+import { bullPrefix, connectMongo, createRedis } from "../lib/db";
 import { Video } from "../models";
 import { runVideoPipeline } from "../services/pipeline";
 import { aiEnabled } from "../services/ai";
@@ -36,7 +36,7 @@ export function startWorkers() {
         });
       }
     },
-    { connection: createRedis(), concurrency: 2 }
+    { connection: createRedis(), prefix: bullPrefix, concurrency: 2 }
   );
 
   videoWorker.on("failed", async (job, err) => {
@@ -55,7 +55,7 @@ export function startWorkers() {
       // Expo asks to read receipts after ~15 minutes to catch uninstalled apps / credential errors
       if (tickets.length) await pushQueue.add("receipts", { receipts: tickets }, { delay: 15 * 60_000 });
     },
-    { connection: createRedis(), concurrency: 4 }
+    { connection: createRedis(), prefix: bullPrefix, concurrency: 4 }
   );
   pushWorker.on("failed", (job, err) => console.warn(`[push] job ${job?.id} failed:`, err.message));
 

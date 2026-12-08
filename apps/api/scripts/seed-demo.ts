@@ -10,7 +10,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import mongoose from "mongoose";
-import { connectMongo, redis } from "../src/lib/db";
+import { connectMongo, keyPrefix, redis } from "../src/lib/db";
 import { User, Video, Like, Comment, Follow, PointsLedger, Dog } from "../src/models";
 import { storageDirs, runFfmpeg } from "../src/storage";
 import { runVideoPipeline } from "../src/services/pipeline";
@@ -102,7 +102,8 @@ async function main() {
       Dog.deleteMany({ owner: { $in: ids } }),
       User.deleteMany({ _id: { $in: ids } }),
     ]);
-    const keys = await redis.keys("points:earned:*");
+    // KEYS returns full names; strip the prefix because the client adds it again on DEL
+    const keys = (await redis.keys("points:earned:*")).map((k) => k.slice(keyPrefix.length));
     if (keys.length) await redis.del(...keys);
     console.log(`reset: removed ${ids.length} demo users, ${vids.length} videos`);
   }

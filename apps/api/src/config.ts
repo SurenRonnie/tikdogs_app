@@ -19,6 +19,8 @@ const Env = z.object({
   PUBLIC_BASE_URL: z.string().url().default("http://localhost:4000"),
   MONGO_URI: z.string().default("mongodb://localhost:27017/tikdogs?directConnection=true"),
   REDIS_URL: z.string().default("redis://localhost:6379"),
+  /** Namespace for every key when the Redis is shared with another app (e.g. "tikdogs"). Empty = no prefix. */
+  REDIS_PREFIX: z.string().trim().regex(/^[a-z0-9_-]*$/i).default(""),
   JWT_SECRET: z.string().min(8),
   /** Phone login without OTP, for local demos only. Must be false in production. */
   ALLOW_DEV_LOGIN: bool("false"),

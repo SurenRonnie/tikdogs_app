@@ -1,5 +1,5 @@
 import { Queue } from "bullmq";
-import { createRedis } from "../lib/db";
+import { bullPrefix, createRedis } from "../lib/db";
 
 export interface ProcessVideoJob {
   videoId: string;
@@ -8,6 +8,7 @@ export interface ProcessVideoJob {
 
 export const videoQueue = new Queue<ProcessVideoJob>("video", {
   connection: createRedis(),
+  prefix: bullPrefix,
   defaultJobOptions: {
     attempts: 3,
     backoff: { type: "exponential", delay: 5000 },
@@ -23,6 +24,7 @@ export type PushJob =
 
 export const pushQueue = new Queue<PushJob>("push", {
   connection: createRedis(),
+  prefix: bullPrefix,
   defaultJobOptions: {
     attempts: 4,
     backoff: { type: "exponential", delay: 10_000 },

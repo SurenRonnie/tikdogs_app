@@ -82,7 +82,7 @@ Everything for Play Store / App Store (EAS setup, Firebase push, APNs, server, c
 | In-app account deletion + web deletion page `/legal/delete-account` | ✅ |
 | Privacy policy, Terms of Use (EULA) pages | ⚠️ draft, needs the client legal review |
 | iOS privacy manifest, encryption declaration, permission texts, iPhone-only | ✅ |
-| HTTPS production API: Render Blueprint (`render.yaml`: API + MongoDB + Redis, videos on a Render disk) or Docker + Caddy (`deploy/`); cleartext off in production | ✅ code · ❌ server + domain |
+| HTTPS production API: Render Blueprint (`render.yaml`: API + MongoDB, shared Redis with a `tikdogs:` prefix, videos on a Render disk) or Docker + Caddy (`deploy/`); cleartext off in production | ✅ code · ❌ server + domain |
 | Brand: icon, splash, feature graphic, screenshots | ❌ waiting for client brand kit |
 | Rewards/crypto wording reviewed against store policies | ❌ client legal |
 
