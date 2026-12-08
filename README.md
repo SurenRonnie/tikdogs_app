@@ -64,7 +64,7 @@ Without a key everything still works; AI features answer "setting up".
 | Feature | Model (env var) |
 |---|---|
 | Dog-only check, breed, moderation, caption, hashtags, dog thought, scene description, breed scanner | `nvidia/nemotron-3.5-super-vl-120b-a12b` (`NVIDIA_VISION_MODEL`) |
-| Ask-AI semantic search, similar videos | `nvidia/nemotron-3.5-embed-1b` (`NVIDIA_EMBED_MODEL`, 2048-d) + Atlas Vector Search |
+| Ask-AI semantic search, similar videos | `nvidia/nemotron-3.5-embed-1b` (`NVIDIA_EMBED_MODEL`, 2048-d) + Atlas Vector Search, or in-app cosine similarity on plain MongoDB |
 | PawPal chat, comment moderation, translate | `nvidia/nemotron-3.5-lightning-30b-a3b` (`NVIDIA_TEXT_MODEL`) |
 
 ## Builds & store release
@@ -82,7 +82,7 @@ Everything for Play Store / App Store (EAS setup, Firebase push, APNs, server, c
 | In-app account deletion + web deletion page `/legal/delete-account` | ✅ |
 | Privacy policy, Terms of Use (EULA) pages | ⚠️ draft, needs the client legal review |
 | iOS privacy manifest, encryption declaration, permission texts, iPhone-only | ✅ |
-| HTTPS production API: Render Blueprint (`render.yaml`, videos on Cloudflare R2) or Docker + Caddy (`deploy/`); cleartext off in production | ✅ code · ❌ server + domain |
+| HTTPS production API: Render Blueprint (`render.yaml`: API + MongoDB + Redis, videos on a Render disk) or Docker + Caddy (`deploy/`); cleartext off in production | ✅ code · ❌ server + domain |
 | Brand: icon, splash, feature graphic, screenshots | ❌ waiting for client brand kit |
 | Rewards/crypto wording reviewed against store policies | ❌ client legal |
 
@@ -100,7 +100,7 @@ Local Android build without EAS: `cd apps/mobile && npx expo prebuild -p android
   and high-risk users' points are held for review.
 - **Website (tikdogs.com)**: server-to-server API under `/website/*` with header
   `x-website-secret`: link accounts, pull pending redemptions, mark complete/reject (refunds).
-- **Storage**: `STORAGE_PROVIDER=local` (server disk) or `s3` (Cloudflare R2 / B2 / S3, used on Render); Mux plugs into the same interface later.
+- **Storage**: `STORAGE_PROVIDER=local` (server disk, also on Render with a Render disk) or `s3` (Cloudflare R2 / B2 / S3); Mux plugs into the same interface later.
 - **Worker**: separate process (`npm run worker`), or inside the API with `RUN_WORKER=true` (Render).
 
 ## Status

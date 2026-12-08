@@ -24,11 +24,45 @@ export async function ensureVectorIndex(dimensions: number) {
     }
     ensured = true;
   } catch (e: any) {
-    console.warn("[vector] index setup failed (search falls back to text):", e.message);
+    ensured = true; // plain MongoDB: no search indexes, cosineNearest() handles similarity
+    console.warn("[vector] no Atlas Vector Search here, using in-app similarity:", e.message);
   }
 }
 
 const POPULATE = { path: "author", select: "handle displayName avatarUrl" };
+
+/** How many recent videos the in-app fallback compares against (each embedding is 2048 numbers) */
+const FALLBACK_POOL = 3000;
+
+/**
+ * Nearest neighbours computed here, for MongoDB servers without Atlas Vector Search (e.g. a plain
+ * mongo container on Render). Cosine similarity over the most recent ready videos: fine up to a few
+ * thousand videos; move to Atlas (or a vector DB) beyond that.
+ */
+async function cosineNearest(vector: number[], limit: number, excludeId?: unknown) {
+  const norm = (v: number[]) => Math.sqrt(v.reduce((s, x) => s + x * x, 0)) || 1;
+  const qn = norm(vector);
+  const pool = await Video.find(
+    { status: "ready", "ai.embedding.0": { $exists: true }, ...(excludeId ? { _id: { $ne: excludeId } } : {}) },
+    { _id: 1, "ai.embedding": 1 }
+  )
+    .select("+ai.embedding")
+    .sort({ createdAt: -1 })
+    .limit(FALLBACK_POOL)
+    .lean();
+  const top = pool
+    .map((d: any) => {
+      const e = d.ai.embedding as number[];
+      let dot = 0;
+      for (let i = 0; i < Math.min(e.length, vector.length); i++) dot += e[i] * vector[i];
+      return { id: d._id, score: dot / (qn * norm(e)) };
+    })
+    .sort((a, b) => b.score - a.score)
+    .slice(0, limit);
+  const docs = await Video.find({ _id: { $in: top.map((t) => t.id) } }).populate(POPULATE).lean();
+  const byId = new Map(docs.map((d: any) => [String(d._id), d]));
+  return top.map((t) => byId.get(String(t.id))).filter(Boolean);
+}
 
 /**
  * "Ask AI" search: the query text is embedded with Nemotron embed (same space as the video descriptions),
@@ -53,8 +87,10 @@ export async function searchVideos(q: string, limit = 20) {
         { $project: { "ai.embedding": 0 } },
       ]);
       if (docs.length) return { mode: "ai" as const, items: await Video.populate(docs, POPULATE) };
-    } catch (e: any) {
-      console.warn("[vector] search failed, using text:", e.message);
+    } catch {
+      // No Atlas Vector Search on this server: compare embeddings here instead
+      const items = await cosineNearest(vector, limit);
+      if (items.length) return { mode: "ai" as const, items };
     }
   }
   const rx = new RegExp(q.trim().split(/\s+/).map((w) => w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|"), "i");
@@ -82,6 +118,6 @@ export async function similarVideos(videoId: string, limit = 12) {
     ]);
     return Video.populate(docs.slice(0, limit), POPULATE);
   } catch {
-    return [];
+    return cosineNearest(vector, limit, v!._id);
   }
 }

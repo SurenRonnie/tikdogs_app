@@ -1,6 +1,15 @@
 import "dotenv/config";
 import { z } from "zod";
 
+// Render: fall back to the service's own public URL until a custom domain sets PUBLIC_BASE_URL
+if (!process.env.PUBLIC_BASE_URL?.trim() && process.env.RENDER_EXTERNAL_URL) process.env.PUBLIC_BASE_URL = process.env.RENDER_EXTERNAL_URL;
+// Render private MongoDB service: build the URI from its host:port and generated password
+if (!process.env.MONGO_URI?.trim() && process.env.MONGO_HOSTPORT && process.env.MONGO_PASSWORD) {
+  const user = encodeURIComponent(process.env.MONGO_USER || "tikdogs");
+  const pass = encodeURIComponent(process.env.MONGO_PASSWORD);
+  process.env.MONGO_URI = `mongodb://${user}:${pass}@${process.env.MONGO_HOSTPORT}/${process.env.MONGO_DB || "tikdogs"}?authSource=admin`;
+}
+
 const bool = (def: "true" | "false") => z.enum(["true", "false"]).default(def).transform((v) => v === "true");
 const optional = z.string().optional().transform((v) => v?.trim() || undefined);
 
@@ -66,6 +75,7 @@ if (config.NODE_ENV === "production") {
   if (config.OTP_PROVIDER === "console") problems.push("OTP_PROVIDER must be 'off' or 'twilio' (console only logs the code)");
   if (config.OTP_PROVIDER === "twilio" && !(config.TWILIO_ACCOUNT_SID && config.TWILIO_AUTH_TOKEN && config.TWILIO_VERIFY_SERVICE_SID))
     problems.push("TWILIO_ACCOUNT_SID, TWILIO_AUTH_TOKEN and TWILIO_VERIFY_SERVICE_SID are required");
+  if (!process.env.MONGO_URI?.trim()) problems.push("MONGO_URI (or MONGO_HOSTPORT + MONGO_PASSWORD) is required");
   if (!config.PUBLIC_BASE_URL.startsWith("https://")) problems.push("PUBLIC_BASE_URL must be https://");
   if (config.JWT_SECRET.length < 32) problems.push("JWT_SECRET must be at least 32 characters");
   if (config.OTP_PROVIDER !== "off" && config.REVIEW_PHONE && !(config.REVIEW_OTP && /^\d{6}$/.test(config.REVIEW_OTP)))
