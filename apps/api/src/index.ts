@@ -13,6 +13,7 @@ import { rewardsRouter, websiteRouter } from "./routes/rewards";
 import { aiRouter } from "./routes/ai";
 import { legalRouter } from "./routes/legal";
 import { aiEnabled } from "./services/ai";
+import { startWorkers } from "./queues/worker";
 
 async function main() {
   await connectMongo();
@@ -57,6 +58,7 @@ async function main() {
   app.listen(config.PORT, "0.0.0.0", () =>
     console.log(`[api] http://0.0.0.0:${config.PORT}  public=${config.PUBLIC_BASE_URL}  AI=${aiEnabled() ? "ON" : "OFF"}`)
   );
+  if (config.RUN_WORKER) startWorkers();
 }
 
 main().catch((e) => {

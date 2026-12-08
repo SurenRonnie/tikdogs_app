@@ -14,7 +14,17 @@ const Env = z.object({
   /** Phone login without OTP, for local demos only. Must be false in production. */
   ALLOW_DEV_LOGIN: bool("false"),
   STORAGE_DIR: z.string().default("./storage"),
-  STORAGE_PROVIDER: z.enum(["local", "mux"]).default("local"),
+  /** local = files on this server's disk. s3 = any S3-compatible bucket (Cloudflare R2, AWS S3, Backblaze B2). */
+  STORAGE_PROVIDER: z.enum(["local", "s3", "mux"]).default("local"),
+  S3_ENDPOINT: optional,
+  S3_REGION: z.string().default("auto"),
+  S3_BUCKET: optional,
+  S3_ACCESS_KEY_ID: optional,
+  S3_SECRET_ACCESS_KEY: optional,
+  /** Public base URL of the bucket, e.g. https://pub-xxxx.r2.dev or https://media.tikdogs.com */
+  S3_PUBLIC_URL: optional,
+  /** Run the video + push workers inside the API process (one-service hosts like Render). */
+  RUN_WORKER: bool("false"),
   POINTS_DAILY_EARN_CAP: z.coerce.number().default(500),
   WEBSITE_REDEEM_SECRET: z.string().min(8),
 
@@ -60,5 +70,8 @@ if (config.NODE_ENV === "production") {
   if (config.JWT_SECRET.length < 32) problems.push("JWT_SECRET must be at least 32 characters");
   if (config.OTP_PROVIDER !== "off" && config.REVIEW_PHONE && !(config.REVIEW_OTP && /^\d{6}$/.test(config.REVIEW_OTP)))
     problems.push("REVIEW_OTP must be a 6-digit code when REVIEW_PHONE is set");
+  if (config.STORAGE_PROVIDER === "s3" && !(config.S3_BUCKET && config.S3_ACCESS_KEY_ID && config.S3_SECRET_ACCESS_KEY && config.S3_PUBLIC_URL))
+    problems.push("S3_BUCKET, S3_ACCESS_KEY_ID, S3_SECRET_ACCESS_KEY and S3_PUBLIC_URL are required when STORAGE_PROVIDER=s3");
+  if (config.S3_PUBLIC_URL && !config.S3_PUBLIC_URL.startsWith("https://")) problems.push("S3_PUBLIC_URL must be https://");
   if (problems.length) throw new Error(`Unsafe production config:\n - ${problems.join("\n - ")}`);
 }

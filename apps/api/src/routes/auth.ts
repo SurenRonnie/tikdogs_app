@@ -1,8 +1,6 @@
 import { Router, type Request } from "express";
 import { z } from "zod";
 import crypto from "node:crypto";
-import fs from "node:fs";
-import path from "node:path";
 import { allow } from "../services/limits";
 import { checkOtp, normalizePhone, OtpError, startOtp } from "../services/otp";
 import { isExpoPushToken, removeToken } from "../services/push";
@@ -10,7 +8,7 @@ import { hashPassword, verifyPassword } from "../services/password";
 import { mailEnabled, sendResetCode } from "../services/mail";
 import { redis } from "../lib/db";
 import { User, Video, Like, Comment, Follow, Dog } from "../models";
-import { storageDirs, mediaUrl } from "../storage";
+import { storage, mediaUrl } from "../storage";
 import { config } from "../config";
 import { requireAuth, signToken, type AuthedRequest } from "../middleware/auth";
 
@@ -189,10 +187,7 @@ authRouter.delete("/me", requireAuth, async (req: AuthedRequest, res) => {
   ]);
 
   for (const v of videos) {
-    const id = String(v._id);
-    fs.rm(path.join(storageDirs.hls, id), { recursive: true, force: true }, () => {});
-    fs.rm(path.join(storageDirs.thumbs, `${id}.jpg`), { force: true }, () => {});
-    if (v.storage?.rawKey) fs.rm(path.join(storageDirs.raw, v.storage.rawKey), { force: true }, () => {});
+    storage.deleteVideo(String(v._id), v.storage?.rawKey ?? undefined).catch((e) => console.warn("[storage] delete failed:", e.message));
   }
   res.json({ deleted: true });
 });

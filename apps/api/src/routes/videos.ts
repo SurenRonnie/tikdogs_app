@@ -6,6 +6,7 @@ import { Types } from "mongoose";
 import { z } from "zod";
 import { Video, Like, Comment, User, Follow, Report } from "../models";
 import { storage, mediaUrl } from "../storage";
+import { config } from "../config";
 import { videoQueue } from "../queues";
 import { requireAuth, optionalAuth, type AuthedRequest } from "../middleware/auth";
 import { awardPoints, POINT_RULES } from "../services/points";
@@ -83,7 +84,7 @@ videosRouter.post("/", requireAuth, upload.single("video"), async (req: AuthedRe
     author: req.userId,
     caption,
     hashtags: extractHashtags(caption),
-    "storage.provider": "local",
+    "storage.provider": config.STORAGE_PROVIDER,
     "storage.rawKey": req.file.filename,
   });
   await videoQueue.add("process", { videoId: String(video._id), rawFile: req.file.path });

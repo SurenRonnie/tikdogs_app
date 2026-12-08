@@ -12,10 +12,11 @@ const REJECT_TEXT: Record<string, string> = {
   unsafe_content: "It goes against our community guidelines.",
 };
 
-/** Background worker: video pipeline + push notifications. Run as a separate process: `npm run worker`. */
-async function main() {
-  await connectMongo();
-
+/**
+ * Video pipeline + push notification workers. Started by this file as its own process (`npm run worker`),
+ * or inside the API process when RUN_WORKER=true (single-service hosts like Render). Mongo must be connected.
+ */
+export function startWorkers() {
   const videoWorker = new Worker<ProcessVideoJob>(
     "video",
     async (job) => {
@@ -59,9 +60,15 @@ async function main() {
   pushWorker.on("failed", (job, err) => console.warn(`[push] job ${job?.id} failed:`, err.message));
 
   console.log(`[worker] listening on queues 'video' + 'push' (AI ${aiEnabled() ? "ON" : "OFF — set NVIDIA_API_KEY"})`);
+  return [videoWorker, pushWorker];
 }
 
-main().catch((e) => {
-  console.error(e);
-  process.exit(1);
-});
+// Run directly: `npm run worker` / `node dist/queues/worker.js`
+if (require.main === module) {
+  connectMongo()
+    .then(startWorkers)
+    .catch((e) => {
+      console.error(e);
+      process.exit(1);
+    });
+}

@@ -82,7 +82,7 @@ Everything for Play Store / App Store (EAS setup, Firebase push, APNs, server, c
 | In-app account deletion + web deletion page `/legal/delete-account` | ✅ |
 | Privacy policy, Terms of Use (EULA) pages | ⚠️ draft, needs the client legal review |
 | iOS privacy manifest, encryption declaration, permission texts, iPhone-only | ✅ |
-| HTTPS production API (Docker + Caddy in `deploy/`), cleartext off in production | ✅ code · ❌ server + domain |
+| HTTPS production API: Render Blueprint (`render.yaml`, videos on Cloudflare R2) or Docker + Caddy (`deploy/`); cleartext off in production | ✅ code · ❌ server + domain |
 | Brand: icon, splash, feature graphic, screenshots | ❌ waiting for client brand kit |
 | Rewards/crypto wording reviewed against store policies | ❌ client legal |
 
@@ -100,7 +100,8 @@ Local Android build without EAS: `cd apps/mobile && npx expo prebuild -p android
   and high-risk users' points are held for review.
 - **Website (tikdogs.com)**: server-to-server API under `/website/*` with header
   `x-website-secret`: link accounts, pull pending redemptions, mark complete/reject (refunds).
-- **Storage**: `STORAGE_PROVIDER=local` today; Mux provider plugs into the same interface later.
+- **Storage**: `STORAGE_PROVIDER=local` (server disk) or `s3` (Cloudflare R2 / B2 / S3, used on Render); Mux plugs into the same interface later.
+- **Worker**: separate process (`npm run worker`), or inside the API with `RUN_WORKER=true` (Render).
 
 ## Status
 

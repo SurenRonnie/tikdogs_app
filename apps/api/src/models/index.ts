@@ -82,7 +82,7 @@ const VideoSchema = new Schema(
     // Attribution for licensed content (e.g. CC BY demo clips), shown small under the caption
     credit: String,
     storage: {
-      provider: { type: String, enum: ["local", "mux"], default: "local" },
+      provider: { type: String, enum: ["local", "s3", "mux"], default: "local" },
       rawKey: String, // original upload
       hlsUrl: String, // playback URL (.m3u8)
       thumbnailUrl: String,
