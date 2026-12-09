@@ -165,7 +165,7 @@ npx eas-cli@latest submit -p ios --profile production       # → TestFlight / A
 ```
 - **Google Play's first upload must be manual**: download the `.aab` from the EAS build page and upload it in Play Console once. After that, `eas submit` needs a Google service account key with Play Console access. EAS asks for it, or set it under `submit.production.android.serviceAccountKeyPath` in `eas.json` (keep the file out of git).
 - **iOS**: `eas submit` asks for your Apple ID and creates the App Store Connect app if needed (bundle id **`com.tikdogs.app`**).
-- `eas.json` profiles: `development` (dev client), `preview` (internal testing; talks to the LAN API `http://192.168.0.32:4000`, so edit it for your network), `production` (store; `https://api.tikdogs.com`, HTTP blocked).
+- `eas.json` profiles: `development` (dev client), `preview` (internal testing; talks to the Render API `https://tikdogs-api.onrender.com`), `production` (store; `https://api.tikdogs.com`, HTTP blocked).
 
 ---
 

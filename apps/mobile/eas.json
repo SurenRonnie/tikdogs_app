@@ -20,7 +20,7 @@
       },
       "env": {
         "APP_ENV": "preview",
-        "EXPO_PUBLIC_API_URL": "http://192.168.0.32:4000"
+        "EXPO_PUBLIC_API_URL": "https://tikdogs-api.onrender.com"
       }
     },
     "production": {
