@@ -6,7 +6,8 @@ dist/
 # local data (databases, uploaded media, caches, scratch work)
 .data/
 .cache/
-storage/
+/storage/
+apps/api/storage/
 scratch/
 
 # secrets: never commit
