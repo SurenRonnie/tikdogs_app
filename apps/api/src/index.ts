@@ -4,7 +4,7 @@ import helmet from "helmet";
 import { ZodError } from "zod";
 import { config } from "./config";
 import { connectMongo } from "./lib/db";
-import { storageDirs } from "./storage";
+import { bucketMediaProxy, storageDirs } from "./storage";
 import { authRouter } from "./routes/auth";
 import { videosRouter } from "./routes/videos";
 import { feedRouter } from "./routes/feed";
@@ -37,6 +37,9 @@ async function main() {
   );
   app.use("/media/thumbs", express.static(storageDirs.thumbs, { maxAge: "7d" }));
   app.use("/media/images", express.static(storageDirs.images, { maxAge: "7d" }));
+  // Private bucket (STORAGE_PROVIDER=s3 without S3_PUBLIC_URL): stream media from it
+  const proxy = bucketMediaProxy();
+  if (proxy) app.use("/media", proxy);
 
   app.get("/health", (_req, res) => res.json({ ok: true }));
   app.use("/auth", authRouter);

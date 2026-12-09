@@ -2,7 +2,9 @@ import fs from "node:fs";
 import path from "node:path";
 import { spawn } from "node:child_process";
 import ffmpegPath from "ffmpeg-static";
-import { S3Client, PutObjectCommand, ListObjectsV2Command, DeleteObjectsCommand } from "@aws-sdk/client-s3";
+import { S3Client, PutObjectCommand, GetObjectCommand, ListObjectsV2Command, DeleteObjectsCommand } from "@aws-sdk/client-s3";
+import type { Request, Response, NextFunction } from "express";
+import type { Readable } from "node:stream";
 import { config } from "../config";
 
 /**
@@ -127,7 +129,10 @@ const CONTENT_TYPES: Record<string, string> = {
 
 /**
  * Transcodes on local disk like LocalStorage, uploads the HLS files + thumbnail to the bucket,
- * then deletes the local copies (and the raw upload). The bucket must be publicly readable.
+ * then deletes the local copies (and the raw upload).
+ *  - S3_PUBLIC_URL set: the app loads media straight from the (public) bucket or its CDN.
+ *  - S3_PUBLIC_URL empty: the bucket stays private and this API streams media from it under /media
+ *    (bucketMediaProxy below). No public bucket needed, e.g. Backblaze B2 without a payment history.
  */
 class S3Storage extends LocalStorage {
   private client: S3Client;
@@ -137,10 +142,11 @@ class S3Storage extends LocalStorage {
   constructor() {
     super();
     const { S3_BUCKET, S3_ACCESS_KEY_ID, S3_SECRET_ACCESS_KEY, S3_PUBLIC_URL, S3_ENDPOINT, S3_REGION } = config;
-    if (!(S3_BUCKET && S3_ACCESS_KEY_ID && S3_SECRET_ACCESS_KEY && S3_PUBLIC_URL))
-      throw new Error("STORAGE_PROVIDER=s3 needs S3_BUCKET, S3_ACCESS_KEY_ID, S3_SECRET_ACCESS_KEY and S3_PUBLIC_URL");
+    if (!(S3_BUCKET && S3_ACCESS_KEY_ID && S3_SECRET_ACCESS_KEY))
+      throw new Error("STORAGE_PROVIDER=s3 needs S3_BUCKET, S3_ACCESS_KEY_ID and S3_SECRET_ACCESS_KEY");
     this.bucket = S3_BUCKET;
-    this.publicUrl = S3_PUBLIC_URL.replace(/\/$/, "");
+    // No public bucket URL → media links point at this API, which streams from the private bucket
+    this.publicUrl = (S3_PUBLIC_URL ?? `${config.PUBLIC_BASE_URL}/media`).replace(/\/$/, "");
     this.client = new S3Client({
       region: S3_REGION,
       endpoint: S3_ENDPOINT,
@@ -188,6 +194,11 @@ class S3Storage extends LocalStorage {
     };
   }
 
+  /** Read one object (optionally a byte range) for the media proxy */
+  get(key: string, range?: string) {
+    return this.client.send(new GetObjectCommand({ Bucket: this.bucket, Key: key, Range: range }));
+  }
+
   async deleteVideo(videoId: string, rawKey?: string) {
     await super.deleteVideo(videoId, rawKey);
     const listed = await this.client.send(new ListObjectsV2Command({ Bucket: this.bucket, Prefix: `hls/${videoId}/` }));
@@ -201,6 +212,47 @@ export const storage: StorageProvider = (() => {
   if (config.STORAGE_PROVIDER === "s3") return new S3Storage();
   throw new Error("Mux provider not implemented yet: set STORAGE_PROVIDER=local or s3");
 })();
+
+/** Only these keys can be read through the proxy: one video's HLS files or thumbnail, nothing else in the bucket */
+const PROXY_KEY = /^(hls\/[a-f0-9]{24}\/[A-Za-z0-9_.-]+\.(m3u8|ts)|thumbs\/[a-f0-9]{24}\.jpg)$/;
+
+/**
+ * Express handler for /media when the bucket is private (STORAGE_PROVIDER=s3 without S3_PUBLIC_URL).
+ * Streams the object from the bucket, with HTTP Range support. Returns null when not needed.
+ */
+export function bucketMediaProxy() {
+  if (!(storage instanceof S3Storage) || config.S3_PUBLIC_URL) return null;
+  const s3 = storage;
+  return async (req: Request, res: Response, next: NextFunction) => {
+    if (req.method !== "GET" && req.method !== "HEAD") return next();
+    const key = req.path.replace(/^\//, "");
+    if (!PROXY_KEY.test(key)) return next();
+    try {
+      const range = typeof req.headers.range === "string" ? req.headers.range : undefined;
+      const obj = await s3.get(key, range);
+      res.status(obj.ContentRange ? 206 : 200);
+      res.setHeader("Content-Type", CONTENT_TYPES[path.extname(key)] ?? obj.ContentType ?? "application/octet-stream");
+      res.setHeader("Cache-Control", obj.CacheControl ?? "public, max-age=300");
+      res.setHeader("Accept-Ranges", "bytes");
+      if (obj.ContentLength != null) res.setHeader("Content-Length", String(obj.ContentLength));
+      if (obj.ContentRange) res.setHeader("Content-Range", obj.ContentRange);
+      if (obj.ETag) res.setHeader("ETag", obj.ETag);
+      const body = obj.Body as Readable;
+      if (req.method === "HEAD") {
+        body?.destroy();
+        return res.end();
+      }
+      body.on("error", () => res.destroy());
+      body.pipe(res);
+    } catch (e: any) {
+      const status = e?.$metadata?.httpStatusCode;
+      if (status === 404 || e?.name === "NoSuchKey") return res.status(404).end();
+      if (status === 416) return res.status(416).end();
+      console.warn("[media] bucket read failed:", e?.name ?? e);
+      res.status(502).end();
+    }
+  };
+}
 
 /** Turn a stored relative media path into an absolute URL for clients (absolute URLs pass through) */
 export function mediaUrl(p?: string | null) {
